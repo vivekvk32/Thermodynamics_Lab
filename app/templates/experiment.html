@@ -341,9 +341,270 @@
                              {% endfor %}
                          </tbody>
                      </table>
+                 <div class="d-flex gap-2">
+                     <button type="button" class="btn btn-outline-primary btn-sm" onclick="addTrialRow()">Add Trial</button>
+                     <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeTrialRow()">Remove Trial</button>
+                 </div>
+                 </div>
+                 {% elif experiment.slug == 'forced-convection-horizontal-tube' %}
+                 <h5>Observations (Multiple Trials)</h5>
+                 <div class="mb-3">
+                     <label class="form-label">Air Properties Mode</label>
+                     <select class="form-select" name="air_props_mode">
+                         <option value="auto">Auto (from film temperature)</option>
+                         <option value="manual" selected>Manual (enter properties)</option>
+                     </select>
+                     <div class="form-text">Enter air properties at film temperature (T<sub>f</sub>) from the data handbook.</div>
+                 </div>
+                 <div class="air-props-panel field-row" data-prop-group="air_props_manual">
+                     <div class="card mb-3">
+                         <div class="card-header">At temperature T<sub>f</sub> from data hand book</div>
+                         <div class="card-body">
+                             <div class="row g-3">
+                                 <div class="col-lg-8">
+                                     <div class="row g-2 air-props-grid">
+                                         <div class="col-md-6">
+                                             <div class="air-prop-field" data-prop="rho">
+                                                 <label class="form-label">Air Density (rho)</label>
+                                                 <div class="input-group input-group-sm">
+                                                     <input type="text" class="form-control scientific-input" name="rho_air" placeholder="e.g., 1.127" inputmode="decimal" autocomplete="off">
+                                                     <span class="input-group-text">kg/m<sup>3</sup></span>
+                                                     <button class="btn btn-outline-secondary sci-helper-toggle" type="button">Ã—10^</button>
+                                                 </div>
+                                                 <div class="sci-helper mt-1 d-none">
+                                                     <div class="row g-1">
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-mantissa" placeholder="Mantissa" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-exponent" placeholder="Exponent" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col-auto">
+                                                             <button type="button" class="btn btn-sm btn-primary sci-apply">Apply</button>
+                                                         </div>
+                                                     </div>
+                                                 </div>
+                                                 <div class="form-text sci-preview d-none"></div>
+                                                 <div class="form-text text-warning sci-warning d-none"></div>
+                                                 <div class="form-text text-danger sci-error d-none"></div>
+                                             </div>
+                                         </div>
+                                         <div class="col-md-6">
+                                             <div class="air-prop-field" data-prop="cp">
+                                                 <label class="form-label">Specific Heat (Cp)</label>
+                                                 <div class="input-group input-group-sm">
+                                                     <input type="text" class="form-control scientific-input" name="cp_air" placeholder="e.g., 1007" inputmode="decimal" autocomplete="off">
+                                                     <span class="input-group-text">J/kg&middot;K</span>
+                                                     <button class="btn btn-outline-secondary sci-helper-toggle" type="button">Ã—10^</button>
+                                                 </div>
+                                                 <div class="sci-helper mt-1 d-none">
+                                                     <div class="row g-1">
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-mantissa" placeholder="Mantissa" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-exponent" placeholder="Exponent" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col-auto">
+                                                             <button type="button" class="btn btn-sm btn-primary sci-apply">Apply</button>
+                                                         </div>
+                                                     </div>
+                                                 </div>
+                                                 <div class="form-text sci-preview d-none"></div>
+                                                 <div class="form-text text-warning sci-warning d-none"></div>
+                                                 <div class="form-text text-danger sci-error d-none"></div>
+                                             </div>
+                                         </div>
+                                         <div class="col-md-6">
+                                             <div class="air-prop-field" data-prop="k">
+                                                 <label class="form-label">Thermal Conductivity (k)</label>
+                                                 <div class="input-group input-group-sm">
+                                                     <input type="text" class="form-control scientific-input" name="k_air" placeholder="e.g., 0.02662" inputmode="decimal" autocomplete="off">
+                                                     <span class="input-group-text">W/m&middot;K</span>
+                                                     <button class="btn btn-outline-secondary sci-helper-toggle" type="button">Ã—10^</button>
+                                                 </div>
+                                                 <div class="sci-helper mt-1 d-none">
+                                                     <div class="row g-1">
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-mantissa" placeholder="Mantissa" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-exponent" placeholder="Exponent" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col-auto">
+                                                             <button type="button" class="btn btn-sm btn-primary sci-apply">Apply</button>
+                                                         </div>
+                                                     </div>
+                                                 </div>
+                                                 <div class="form-text sci-preview d-none"></div>
+                                                 <div class="form-text text-warning sci-warning d-none"></div>
+                                                 <div class="form-text text-danger sci-error d-none"></div>
+                                             </div>
+                                         </div>
+                                         <div class="col-md-6">
+                                             <div class="air-prop-field" data-prop="mu">
+                                                 <label class="form-label">Dynamic Viscosity (mu)</label>
+                                                 <div class="input-group input-group-sm">
+                                                     <input type="text" class="form-control scientific-input" name="mu_air" placeholder="e.g., 1.918e-5" inputmode="decimal" autocomplete="off">
+                                                     <span class="input-group-text">kg/m&middot;s</span>
+                                                     <button class="btn btn-outline-secondary sci-helper-toggle" type="button">Ã—10^</button>
+                                                 </div>
+                                                 <div class="sci-helper mt-1 d-none">
+                                                     <div class="row g-1">
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-mantissa" placeholder="Mantissa" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-exponent" placeholder="Exponent" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col-auto">
+                                                             <button type="button" class="btn btn-sm btn-primary sci-apply">Apply</button>
+                                                         </div>
+                                                     </div>
+                                                 </div>
+                                                 <div class="form-text sci-preview d-none"></div>
+                                                 <div class="form-text text-warning sci-warning d-none"></div>
+                                                 <div class="form-text text-danger sci-error d-none"></div>
+                                             </div>
+                                         </div>
+                                         <div class="col-md-6">
+                                             <div class="air-prop-field" data-prop="nu">
+                                                 <label class="form-label">Kinematic Viscosity (nu)</label>
+                                                 <div class="input-group input-group-sm">
+                                                     <input type="text" class="form-control scientific-input" name="nu_air" placeholder="e.g., 1.702e-5" inputmode="decimal" autocomplete="off">
+                                                     <span class="input-group-text">m<sup>2</sup>/s</span>
+                                                     <button class="btn btn-outline-secondary sci-helper-toggle" type="button">Ã—10^</button>
+                                                 </div>
+                                                 <div class="sci-helper mt-1 d-none">
+                                                     <div class="row g-1">
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-mantissa" placeholder="Mantissa" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-exponent" placeholder="Exponent" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col-auto">
+                                                             <button type="button" class="btn btn-sm btn-primary sci-apply">Apply</button>
+                                                         </div>
+                                                     </div>
+                                                 </div>
+                                                 <div class="form-text sci-preview d-none"></div>
+                                                 <div class="form-text text-warning sci-warning d-none"></div>
+                                                 <div class="form-text text-danger sci-error d-none"></div>
+                                             </div>
+                                         </div>
+                                         <div class="col-md-6">
+                                             <div class="air-prop-field" data-prop="pr">
+                                                 <label class="form-label">Prandtl Number (Pr)</label>
+                                                 <div class="input-group input-group-sm">
+                                                     <input type="text" class="form-control scientific-input" name="pr_air" placeholder="e.g., 0.7255" inputmode="decimal" autocomplete="off">
+                                                     <span class="input-group-text">&mdash;</span>
+                                                     <button class="btn btn-outline-secondary sci-helper-toggle" type="button">Ã—10^</button>
+                                                 </div>
+                                                 <div class="sci-helper mt-1 d-none">
+                                                     <div class="row g-1">
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-mantissa" placeholder="Mantissa" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col">
+                                                             <input type="text" class="form-control form-control-sm sci-exponent" placeholder="Exponent" inputmode="decimal" autocomplete="off">
+                                                         </div>
+                                                         <div class="col-auto">
+                                                             <button type="button" class="btn btn-sm btn-primary sci-apply">Apply</button>
+                                                         </div>
+                                                     </div>
+                                                 </div>
+                                                 <div class="form-text sci-preview d-none"></div>
+                                                 <div class="form-text text-warning sci-warning d-none"></div>
+                                                 <div class="form-text text-danger sci-error d-none"></div>
+                                             </div>
+                                         </div>
+                                     </div>
+                                     <div class="air-props-tools mt-2">
+                                         <div class="row g-2 align-items-end">
+                                             <div class="col-md-5">
+                                                 <label class="form-label small">Preset</label>
+                                                 <select class="form-select form-select-sm" id="airPropsPreset">
+                                                     <option value="">Select preset</option>
+                                                     <option value="tf31558">Tf=315.58 K (example)</option>
+                                                 </select>
+                                             </div>
+                                             <div class="col-md-7">
+                                                 <label class="form-label small">Paste from handbook row</label>
+                                                 <div class="input-group input-group-sm">
+                                                     <input type="text" class="form-control" id="airPropsPaste" placeholder="1.127, 1007, 0.02662, 1.918e-5, 1.702e-5, 0.7255">
+                                                     <button class="btn btn-outline-primary" type="button" id="airPropsPasteApply">Apply</button>
+                                                 </div>
+                                                 <div class="form-text">Order: rho, Cp, k, mu, nu, Pr</div>
+                                                 <div class="form-text text-danger d-none" id="airPropsPasteError"></div>
+                                             </div>
+                                         </div>
+                                         <div class="form-text mt-2">rho_water = 1000 kg/m<sup>3</sup> (fixed)</div>
+                                     </div>
+                                 </div>
+                                 <div class="col-lg-4">
+                                     <div class="card air-props-preview">
+                                         <div class="card-header py-1">Computed preview</div>
+                                         <div class="card-body py-2">
+                                             <div id="airPropsPreview" class="small">
+                                                 <div class="d-flex justify-content-between"><span>rho</span><span data-preview="rho">-</span></div>
+                                                 <div class="d-flex justify-content-between"><span>Cp</span><span data-preview="cp">-</span></div>
+                                                 <div class="d-flex justify-content-between"><span>k</span><span data-preview="k">-</span></div>
+                                                 <div class="d-flex justify-content-between"><span>mu</span><span data-preview="mu">-</span></div>
+                                                 <div class="d-flex justify-content-between"><span>nu</span><span data-preview="nu">-</span></div>
+                                                 <div class="d-flex justify-content-between"><span>Pr</span><span data-preview="pr">-</span></div>
+                                             </div>
+                                         </div>
+                                     </div>
+                                 </div>
+                             </div>
+                         </div>
+                     </div>
+                 </div>
+                 <div class="mt-4 table-responsive">
+                     <table class="table table-sm table-bordered align-middle" id="forcedTrialTable" style="min-width: 1100px;">
+                         <thead class="table-light">
+                             <tr>
+                                 <th>Sl No</th>
+                                 <th>V (Volts)</th>
+                                 <th>I (Amps)</th>
+                                 <th>h_w (Manometer)</th>
+                                 <th>T1 (Air Inlet, Â°C)</th>
+                                 <th>T2 (Wall, Â°C)</th>
+                                 <th>T3 (Wall, Â°C)</th>
+                                 <th>T4 (Wall, Â°C)</th>
+                                 <th>T5 (Wall, Â°C)</th>
+                                 <th>T6 (Air Outlet, Â°C)</th>
+                             </tr>
+                         </thead>
+                         <tbody id="forcedTrialTableBody">
+                             {% for i in range(1, 3) %}
+                             <tr data-trial="{{ i }}">
+                                 <td>{{ i }}</td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_v" required></td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_i" required></td>
+                                 <td>
+                                     <div class="input-group input-group-sm">
+                                         <input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_hw" required>
+                                         <select class="form-select form-select-sm" name="trial_{{ i }}_hw_unit">
+                                             <option value="mm" selected>mm</option>
+                                             <option value="m">m</option>
+                                         </select>
+                                     </div>
+                                 </td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_t1" required></td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_t2" required></td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_t3" required></td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_t4" required></td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_t5" required></td>
+                                 <td><input type="number" step="any" class="form-control form-control-sm" name="trial_{{ i }}_t6" required></td>
+                             </tr>
+                             {% endfor %}
+                         </tbody>
+                     </table>
                      <div class="d-flex gap-2">
-                         <button type="button" class="btn btn-outline-primary btn-sm" onclick="addTrialRow()">Add Trial</button>
-                         <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeTrialRow()">Remove Trial</button>
+                         <button type="button" class="btn btn-outline-primary btn-sm" onclick="addForcedTrialRow()">Add Trial</button>
+                         <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeForcedTrialRow()">Remove Trial</button>
                      </div>
                  </div>
                  {% else %}
@@ -509,6 +770,12 @@
           <div class="col-md-8">
                <h5>Predicted h vs Power</h5>
                <canvas id="simChart"></canvas>
+          </div>
+          {% elif experiment.slug == 'forced-convection-horizontal-tube' %}
+          <div class="col-12">
+              <div class="alert alert-info mb-0">
+                  Simulation is not available for this experiment yet.
+              </div>
           </div>
           {% else %}
           <div class="col-md-4 border-end">

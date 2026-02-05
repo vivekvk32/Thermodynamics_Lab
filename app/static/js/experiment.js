@@ -12,6 +12,9 @@ function calculateExperiment() {
     if (data.slug === 'natural-convection-vertical-tube') {
         inputs.observations = collectTrialsFromTable();
     }
+    if (data.slug === 'forced-convection-horizontal-tube') {
+        inputs.observations = collectForcedConvectionTrials();
+    }
 
     fetch('/api/calculate', {
         method: 'POST',
@@ -29,7 +32,7 @@ function calculateExperiment() {
 
                 // Render Steps
                 const container = document.getElementById('stepsContainer');
-                if (result.slug === 'natural-convection-vertical-tube' && Array.isArray(result.steps_by_trial)) {
+                if ((result.slug === 'natural-convection-vertical-tube' || result.slug === 'forced-convection-horizontal-tube') && Array.isArray(result.steps_by_trial)) {
                     container.innerHTML = result.steps_by_trial.map(trial => `
                         <div class="mb-3">
                             <h6>Trial ${trial.trial}</h6>
@@ -42,7 +45,7 @@ function calculateExperiment() {
 
                 // Render warnings and trace
                 renderWarnings(result.warnings || []);
-                if (result.slug === 'natural-convection-vertical-tube') {
+                if (result.slug === 'natural-convection-vertical-tube' || result.slug === 'forced-convection-horizontal-tube') {
                     const traceContainer = document.getElementById('traceContainer');
                     if (traceContainer) traceContainer.innerHTML = '';
                 } else {
@@ -98,7 +101,7 @@ const AIR_PROPS_PRESETS = {
     }
 };
 
-const SCI_FORMAT_ERROR = 'Accepted formats: 0.00001918, 1.918e-5, 1.918×10^-5 (x or * allowed).';
+const SCI_FORMAT_ERROR = 'Accepted formats: 0.00001918, 1.918e-5, 1.918×10^-5 (x, *, or × allowed).';
 const SCI_TYPO_ERROR = 'Invalid format: use 1.918e-5 or 1.918×10^-5 (not 10e-5).';
 
 function normalizeMinusSign(text) {
@@ -133,11 +136,11 @@ function parseScientificInput(raw) {
     if (!text) {
         return { value: null, normalized: '', error: null };
     }
-    if (/(?:x|\*|×)\s*10e[+-]?\d+/i.test(text)) {
+    if (/(?:x|\*|×|Ã—)\s*10e[+-]?\d+/i.test(text)) {
         return { value: null, normalized: '', error: SCI_TYPO_ERROR };
     }
 
-    const normalized = normalizeMinusSign(text).replace(/×/g, 'x');
+    const normalized = normalizeMinusSign(text).replace(/[×Ã—]/g, 'x');
     const compact = normalized.replace(/\s+/g, '');
     const standardRe = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/u;
     if (standardRe.test(compact)) {
@@ -413,65 +416,142 @@ function renderTrialResults(result) {
     const container = document.getElementById('trialResultsContainer');
     if (!container) return;
     const trials = result?.trial_results || result?.trials;
-    if (!result || result.slug !== 'natural-convection-vertical-tube' || !Array.isArray(trials)) {
+    if (!result || !Array.isArray(trials)) {
         container.innerHTML = '';
         return;
     }
 
-    const rows = trials.map(trial => `
-        <tr>
-            <td>${trial.trial}</td>
-            <td>${fmtVal(trial.q)}</td>
-            <td>${fmtVal(trial.ts)}</td>
-            <td>${fmtVal(trial.ta)}</td>
-            <td>${fmtVal(trial.gr)}</td>
-            <td>${fmtVal(trial.ra)}</td>
-            <td>${fmtVal(trial.nu)}</td>
-            <td>${fmtVal(trial.h_exp)}</td>
-            <td>${fmtVal(trial.h_theoretical)}</td>
-        </tr>
-    `).join('');
+    if (result.slug === 'natural-convection-vertical-tube') {
+        const rows = trials.map(trial => `
+            <tr>
+                <td>${trial.trial}</td>
+                <td>${fmtVal(trial.q)}</td>
+                <td>${fmtVal(trial.ts)}</td>
+                <td>${fmtVal(trial.ta)}</td>
+                <td>${fmtVal(trial.gr)}</td>
+                <td>${fmtVal(trial.ra)}</td>
+                <td>${fmtVal(trial.nu)}</td>
+                <td>${fmtVal(trial.h_exp)}</td>
+                <td>${fmtVal(trial.h_theoretical)}</td>
+            </tr>
+        `).join('');
 
-    const summaryRows = trials.map(trial => `
-        <div>Trial ${trial.trial}: h_exp = ${fmtVal(trial.h_exp)} W/m²K, h_theoretical = ${fmtVal(trial.h_theoretical)} W/m²K</div>
-    `).join('');
-    const overall = result.final_results?.optional_overall;
-    const overallHtml = overall ? `
-        <div class="mt-2 text-muted">
-            Mean h_exp = ${fmtVal(overall.mean_h_exp)}, Mean h_theoretical = ${fmtVal(overall.mean_h_theoretical)}
-        </div>
-    ` : '';
+        const summaryRows = trials.map(trial => `
+            <div>Trial ${trial.trial}: h_exp = ${fmtVal(trial.h_exp)} W/m??K, h_theoretical = ${fmtVal(trial.h_theoretical)} W/m??K</div>
+        `).join('');
+        const overall = result.final_results?.optional_overall;
+        const overallHtml = overall ? `
+            <div class="mt-2 text-muted">
+                Mean h_exp = ${fmtVal(overall.mean_h_exp)}, Mean h_theoretical = ${fmtVal(overall.mean_h_theoretical)}
+            </div>
+        ` : '';
 
-    container.innerHTML = `
-        <h5>Results (Per Trial)</h5>
-        <div class="table-responsive">
-            <table class="table table-sm table-bordered">
-                <thead>
-                    <tr>
-                        <th>Trial</th>
-                        <th>Q (W)</th>
-                        <th>Ts (°C)</th>
-                        <th>Ta (°C)</th>
-                        <th>Gr</th>
-                        <th>Ra</th>
-                        <th>Nu</th>
-                        <th>h_exp (W/m²K)</th>
-                        <th>h_theoretical (W/m²K)</th>
-                    </tr>
-                </thead>
-                <tbody>${rows}</tbody>
-            </table>
-        </div>
-        <div class="mt-2"><strong>Result:</strong></div>
-        ${summaryRows}
-        ${overallHtml}
-    `;
+        container.innerHTML = `
+            <h5>Results (Per Trial)</h5>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Trial</th>
+                            <th>Q (W)</th>
+                            <th>Ts (??C)</th>
+                            <th>Ta (??C)</th>
+                            <th>Gr</th>
+                            <th>Ra</th>
+                            <th>Nu</th>
+                            <th>h_exp (W/m??K)</th>
+                            <th>h_theoretical (W/m??K)</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+            <div class="mt-2"><strong>Result:</strong></div>
+            ${summaryRows}
+            ${overallHtml}
+        `;
+        return;
+    }
+
+    if (result.slug === 'forced-convection-horizontal-tube') {
+        const rows = trials.map(trial => `
+            <tr>
+                <td>${trial.trial}</td>
+                <td>${fmtVal(trial.q)}</td>
+                <td>${fmtVal(trial.ts)}</td>
+                <td>${fmtVal(trial.ta)}</td>
+                <td>${fmtVal(trial.delta_t)}</td>
+                <td>${fmtVal(trial.tf)}</td>
+                <td>${fmtVal(trial.rho)}</td>
+                <td>${fmtVal(trial.cp)}</td>
+                <td>${fmtVal(trial.k_air)}</td>
+                <td>${fmtVal(trial.mu)}</td>
+                <td>${fmtVal(trial.nu_kin)}</td>
+                <td>${fmtVal(trial.pr)}</td>
+                <td>${fmtVal(trial.h_air)}</td>
+                <td>${fmtVal(trial.q_flow)}</td>
+                <td>${fmtVal(trial.v_air)}</td>
+                <td>${fmtVal(trial.re)}</td>
+                <td>${fmtVal(trial.nu)}</td>
+                <td>${fmtVal(trial.h_exp)}</td>
+                <td>${fmtVal(trial.h_theoretical)}</td>
+            </tr>
+        `).join('');
+
+        const summaryRows = trials.map(trial => `
+            <div>Trial ${trial.trial}: h_exp = ${fmtVal(trial.h_exp)} W/m??K, h_theoretical = ${fmtVal(trial.h_theoretical)} W/m??K</div>
+        `).join('');
+        const overall = result.final_results?.optional_overall;
+        const overallHtml = overall ? `
+            <div class="mt-2 text-muted">
+                Mean h_exp = ${fmtVal(overall.mean_h_exp)}, Mean h_theoretical = ${fmtVal(overall.mean_h_theoretical)}
+            </div>
+        ` : '';
+
+        container.innerHTML = `
+            <h5>Results (Per Trial)</h5>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Trial</th>
+                            <th>Q (W)</th>
+                            <th>Ts (??C)</th>
+                            <th>Ta (??C)</th>
+                            <th>??T (K)</th>
+                            <th>Tf (K)</th>
+                            <th>rho</th>
+                            <th>Cp</th>
+                            <th>k</th>
+                            <th>mu</th>
+                            <th>nu</th>
+                            <th>Pr</th>
+                            <th>H_air (m)</th>
+                            <th>q (m??/s)</th>
+                            <th>v_air (m/s)</th>
+                            <th>Re</th>
+                            <th>Nu</th>
+                            <th>h_exp (W/m??K)</th>
+                            <th>h_theoretical (W/m??K)</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+            <div class="mt-2"><strong>Result:</strong></div>
+            ${summaryRows}
+            ${overallHtml}
+        `;
+        return;
+    }
+
+    container.innerHTML = '';
 }
 
 function renderExplanation(result) {
     const container = document.getElementById('explanationContainer');
     if (!container) return;
-    if (!result || result.slug !== 'natural-convection-vertical-tube') {
+    if (!result || (result.slug !== 'natural-convection-vertical-tube' && result.slug !== 'forced-convection-horizontal-tube')) {
         container.innerHTML = '';
         return;
     }
@@ -574,6 +654,59 @@ function renderCharts(result) {
                 scales: {
                     y: { beginAtZero: false, title: { display: true, text: 'Temperature (C)' } },
                     x: { title: { display: true, text: 'Thermocouples' } }
+                }
+            }
+        });
+
+        if (compCanvas) {
+            compCanvas.style.display = 'block';
+            const compCtx = compCanvas.getContext('2d');
+            const trialLabels = trialSeries.map((trial, idx) => trial.label || `Trial ${idx + 1}`);
+            const hExp = trialSeries.map(trial => trial.h_exp || 0);
+            const hTheoretical = trialSeries.map(trial => trial.h_theoretical || 0);
+            comparisonChart = new Chart(compCtx, {
+                type: 'bar',
+                data: {
+                    labels: trialLabels,
+                    datasets: [{
+                        label: 'h_exp (W/m^2K)',
+                        data: hExp,
+                        backgroundColor: 'rgba(54, 162, 235, 0.6)'
+                    }, {
+                        label: 'h_theoretical (W/m^2K)',
+                        data: hTheoretical,
+                        backgroundColor: 'rgba(255, 159, 64, 0.6)'
+                    }]
+                },
+                options: {
+                    scales: {
+                        y: { beginAtZero: true, title: { display: true, text: 'h (W/m^2K)' } }
+                    }
+                }
+            });
+        }
+        return;
+    }
+
+    if (data.type === 'forced_convection') {
+        const labels = data.wall_labels || ['T2', 'T3', 'T4', 'T5'];
+        const trialSeries = Array.isArray(data.trials) ? data.trials : [];
+        const datasets = trialSeries.map((trial, idx) => ({
+            label: trial.label || `Trial ${idx + 1}`,
+            data: trial.wall_temps || [],
+            borderColor: idx === 0 ? 'rgb(255, 99, 132)' : 'rgb(54, 162, 235)',
+            tension: 0.1
+        }));
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: datasets
+            },
+            options: {
+                scales: {
+                    y: { beginAtZero: false, title: { display: true, text: 'Wall Temperature (C)' } },
+                    x: { title: { display: true, text: 'Wall Thermocouples' } }
                 }
             }
         });
@@ -718,6 +851,9 @@ function saveRun() {
     if (data.slug === 'natural-convection-vertical-tube') {
         data.observations = collectTrialsFromTable();
     }
+    if (data.slug === 'forced-convection-horizontal-tube') {
+        data.observations = collectForcedConvectionTrials();
+    }
 
     fetch('/api/save_run', {
         method: 'POST',
@@ -773,11 +909,15 @@ function generatePDF() {
     // Include observations JSON for multi-trial experiments
     const slugInput = calcForm.querySelector('input[name="slug"]');
     const slug = slugInput ? slugInput.value : '';
-    if (slug === 'natural-convection-vertical-tube') {
+    if (slug === 'natural-convection-vertical-tube' || slug === 'forced-convection-horizontal-tube') {
         const obsInput = document.createElement('input');
         obsInput.type = 'hidden';
         obsInput.name = 'observations';
-        obsInput.value = JSON.stringify(collectTrialsFromTable());
+        obsInput.value = JSON.stringify(
+            slug === 'natural-convection-vertical-tube'
+                ? collectTrialsFromTable()
+                : collectForcedConvectionTrials()
+        );
         pdfForm.appendChild(obsInput);
     }
 
@@ -831,6 +971,39 @@ function collectTrialsFromTable() {
     });
 }
 
+function collectForcedConvectionTrials() {
+    const tbody = document.getElementById('forcedTrialTableBody');
+    if (!tbody) return [];
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    return rows.map((row, idx) => {
+        const trial = parseInt(row.dataset.trial || (idx + 1), 10);
+        const getVal = (name) => {
+            const input = row.querySelector(`input[name="${name}"]`);
+            if (!input) return null;
+            if (input.value === '') return null;
+            const num = parseFloat(input.value);
+            return Number.isNaN(num) ? null : num;
+        };
+        const getUnit = (name) => {
+            const select = row.querySelector(`select[name="${name}"]`);
+            return select ? select.value : 'm';
+        };
+        return {
+            trial: trial,
+            v: getVal(`trial_${trial}_v`),
+            i: getVal(`trial_${trial}_i`),
+            hw: getVal(`trial_${trial}_hw`),
+            hw_unit: getUnit(`trial_${trial}_hw_unit`),
+            t1: getVal(`trial_${trial}_t1`),
+            t2: getVal(`trial_${trial}_t2`),
+            t3: getVal(`trial_${trial}_t3`),
+            t4: getVal(`trial_${trial}_t4`),
+            t5: getVal(`trial_${trial}_t5`),
+            t6: getVal(`trial_${trial}_t6`)
+        };
+    });
+}
+
 function addTrialRow() {
     const tbody = document.getElementById('trialTableBody');
     if (!tbody) return;
@@ -854,6 +1027,43 @@ function addTrialRow() {
 
 function removeTrialRow() {
     const tbody = document.getElementById('trialTableBody');
+    if (!tbody) return;
+    const rows = tbody.querySelectorAll('tr');
+    if (rows.length <= 1) return;
+    tbody.removeChild(rows[rows.length - 1]);
+}
+
+function addForcedTrialRow() {
+    const tbody = document.getElementById('forcedTrialTableBody');
+    if (!tbody) return;
+    const trial = tbody.querySelectorAll('tr').length + 1;
+    const row = document.createElement('tr');
+    row.dataset.trial = trial;
+    row.innerHTML = `
+        <td>${trial}</td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_v" required></td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_i" required></td>
+        <td>
+            <div class="input-group input-group-sm">
+                <input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_hw" required>
+                <select class="form-select form-select-sm" name="trial_${trial}_hw_unit">
+                    <option value="mm" selected>mm</option>
+                    <option value="m">m</option>
+                </select>
+            </div>
+        </td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_t1" required></td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_t2" required></td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_t3" required></td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_t4" required></td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_t5" required></td>
+        <td><input type="number" step="any" class="form-control form-control-sm" name="trial_${trial}_t6" required></td>
+    `;
+    tbody.appendChild(row);
+}
+
+function removeForcedTrialRow() {
+    const tbody = document.getElementById('forcedTrialTableBody');
     if (!tbody) return;
     const rows = tbody.querySelectorAll('tr');
     if (rows.length <= 1) return;

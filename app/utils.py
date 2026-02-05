@@ -66,7 +66,7 @@ def parse_numeric(value):
         pass
 
     compact = re.sub(r"\s+", "", text.lower())
-    compact = compact.replace("**", "^").replace("×", "x").replace("−", "-").replace("–", "-")
+    compact = compact.replace("**", "^").replace("??", "x").replace("?", "x").replace("?", "-").replace("?", "-")
 
     # Support "10^-6"
     match = re.match(r"^10\^?([+-]?\d+)$", compact)
@@ -1017,9 +1017,545 @@ def build_natural_convection_explanations(calc_data):
     return explanation_blocks, "".join(final_lines)
 
 
+def calculate_forced_convection(slug, inputs):
+    inputs = inputs or {}
+    exp = Experiment.query.filter_by(slug=slug).first()
+    if not exp:
+        return {"error": "Experiment not found"}
+
+    consts = exp.content.get("constants", {})
+    warnings = []
+
+    def get_const_num(key, default=0.0):
+        item = consts.get(key, {})
+        return parse_numeric(item.get("value", default))
+
+    d_o = get_const_num("do", 0.032)
+    d_i = get_const_num("di", 0.027)
+    length = get_const_num("L", 0.61)
+    d_orifice = get_const_num("d_orifice", 0.016)
+    cd = get_const_num("Cd", 0.62)
+    rho_water = get_const_num("rho_water", 1000.0)
+    g = get_const_num("g", 9.81)
+
+    area_s = np.pi * d_o * length if d_o and length else 0.0
+    a_orifice = (np.pi / 4.0) * (d_orifice ** 2) if d_orifice else 0.0
+    a_flow = (np.pi / 4.0) * (d_i ** 2) if d_i else 0.0
+
+    mode = str(inputs.get("air_props_mode", "auto")).strip().lower()
+    manual_mode = mode.startswith("man")
+    props_source = "manual" if manual_mode else "auto"
+
+    manual_payload = inputs.get("air_properties_manual")
+    if isinstance(manual_payload, str):
+        try:
+            manual_payload = json.loads(manual_payload)
+        except Exception:
+            manual_payload = None
+    if not isinstance(manual_payload, dict):
+        manual_payload = {}
+
+    def pick_raw(key):
+        if key in manual_payload:
+            return manual_payload.get(key)
+        if key in inputs:
+            return inputs.get(key)
+        return None
+
+    def parse_prop(key):
+        raw_val = pick_raw(key)
+        provided = raw_val is not None and str(raw_val).strip() != ""
+        value = parse_numeric(raw_val)
+        if value <= 0:
+            return None, provided
+        return value, provided
+
+    rho_manual, rho_provided = parse_prop("rho_air")
+    cp_manual, cp_provided = parse_prop("cp_air")
+    k_manual, k_provided = parse_prop("k_air")
+    mu_manual, mu_provided = parse_prop("mu_air")
+    nu_manual, nu_provided = parse_prop("nu_air")
+    pr_manual, pr_provided = parse_prop("pr_air")
+
+    def resolve_air_properties(tf):
+        auto_props = get_air_properties_auto(tf)
+        used_auto = False
+        missing_fields = []
+
+        rho_use = rho_manual if rho_manual is not None else auto_props["rho"]
+        if rho_manual is None:
+            used_auto = True
+            missing_fields.append("rho")
+
+        cp_use = cp_manual if cp_manual is not None else auto_props["cp"]
+        if cp_manual is None:
+            used_auto = True
+            missing_fields.append("cp")
+
+        k_use = k_manual if k_manual is not None else auto_props["k_air"]
+        if k_manual is None:
+            used_auto = True
+            missing_fields.append("k")
+
+        mu_use = mu_manual
+        nu_use = nu_manual
+        if mu_use is None and nu_use is not None and rho_use:
+            mu_use = nu_use * rho_use
+        if nu_use is None and mu_use is not None and rho_use:
+            nu_use = mu_use / rho_use
+
+        if mu_use is None and nu_use is None:
+            mu_use = auto_props["mu"]
+            nu_use = auto_props["nu"]
+            used_auto = True
+            missing_fields.append("mu/nu")
+
+        pr_use = pr_manual
+        if pr_use is None and cp_use and mu_use and k_use:
+            pr_use = (cp_use * mu_use) / k_use
+        if pr_use is None:
+            pr_use = auto_props["pr"]
+            used_auto = True
+            missing_fields.append("pr")
+
+        return {
+            "rho": rho_use,
+            "cp": cp_use,
+            "k_air": k_use,
+            "mu": mu_use,
+            "nu": nu_use,
+            "pr": pr_use,
+            "used_auto": used_auto,
+            "missing_fields": missing_fields,
+        }
+
+    def parse_observations(payload):
+        if isinstance(payload, dict) and "observations" in payload:
+            obs = payload.get("observations")
+            if isinstance(obs, str):
+                try:
+                    obs = json.loads(obs)
+                except Exception:
+                    obs = []
+            if isinstance(obs, list):
+                normalized = []
+                for item in obs:
+                    if not isinstance(item, dict):
+                        continue
+                    lower = {str(k).lower(): v for k, v in item.items()}
+                    normalized.append({
+                        "trial": lower.get("trial", item.get("trial", 1)),
+                        "v": lower.get("v", item.get("v", item.get("voltage"))),
+                        "i": lower.get("i", item.get("i", item.get("current"))),
+                        "hw": lower.get("hw", item.get("hw", item.get("h_w"))),
+                        "hw_unit": lower.get("hw_unit", item.get("hw_unit", item.get("h_w_unit", "m"))),
+                        "t1": lower.get("t1", item.get("t1")),
+                        "t2": lower.get("t2", item.get("t2")),
+                        "t3": lower.get("t3", item.get("t3")),
+                        "t4": lower.get("t4", item.get("t4")),
+                        "t5": lower.get("t5", item.get("t5")),
+                        "t6": lower.get("t6", item.get("t6")),
+                    })
+                return normalized
+
+        trial_re = re.compile(r"^trial_(\d+)_(v|i|hw|hw_unit|t[1-6])$", re.IGNORECASE)
+        trials = {}
+        if isinstance(payload, dict):
+            for key, val in payload.items():
+                match = trial_re.match(str(key))
+                if not match:
+                    continue
+                idx = int(match.group(1))
+                field = match.group(2).lower()
+                trials.setdefault(idx, {})[field] = val
+        if trials:
+            normalized_trials = []
+            for idx, data in sorted(trials.items()):
+                normalized_trials.append({
+                    "trial": idx,
+                    "v": data.get("v"),
+                    "i": data.get("i"),
+                    "hw": data.get("hw"),
+                    "hw_unit": data.get("hw_unit", "m"),
+                    "t1": data.get("t1"),
+                    "t2": data.get("t2"),
+                    "t3": data.get("t3"),
+                    "t4": data.get("t4"),
+                    "t5": data.get("t5"),
+                    "t6": data.get("t6"),
+                })
+            return normalized_trials
+
+        return []
+
+    def compute_trial(trial):
+        trial_warnings = []
+
+        raw_v = trial.get("v")
+        raw_i = trial.get("i")
+        raw_hw = trial.get("hw")
+        raw_hw_unit = trial.get("hw_unit", "m")
+        raw_temps = [trial.get(f"t{idx}") for idx in range(1, 7)]
+
+        def is_missing(val):
+            return val is None or (isinstance(val, str) and val.strip() == "")
+
+        v = parse_numeric(raw_v)
+        i = parse_numeric(raw_i)
+        hw_val = parse_numeric(raw_hw)
+        temps = [parse_numeric(val) for val in raw_temps]
+
+        if any(is_missing(val) for val in raw_temps) or is_missing(raw_hw):
+            trial_warnings.append("Missing temperature inputs or manometer reading for this trial.")
+            return {
+                "trial": int(trial.get("trial", 1)),
+                "v": v,
+                "i": i,
+                "h_w": hw_val,
+                "h_w_unit": raw_hw_unit,
+                "h_w_m": None,
+                "temps": [None] * 6,
+                "ts": None,
+                "ta": None,
+                "delta_t": None,
+                "tf": None,
+                "rho": None,
+                "cp": None,
+                "k_air": None,
+                "mu": None,
+                "nu_kin": None,
+                "pr": None,
+                "h_air": None,
+                "q_flow": None,
+                "v_air": None,
+                "re": None,
+                "nu_nusselt": None,
+                "h_exp": None,
+                "h_theoretical": None,
+                "corr_c": None,
+                "corr_n": None,
+                "corr_range": None,
+                "props_source": props_source,
+                "props_used_auto": False,
+                "warnings": trial_warnings,
+            }, trial_warnings
+
+        hw_unit = str(raw_hw_unit or "m").strip().lower()
+        hw_m = hw_val / 1000.0 if hw_unit == "mm" else hw_val
+
+        if v <= 0 or i <= 0:
+            trial_warnings.append("Voltage or current is non-positive. Check readings.")
+        if hw_m <= 0:
+            trial_warnings.append("Manometer head is non-positive. Check readings.")
+
+        t1, t2, t3, t4, t5, t6 = temps
+        ts = (t2 + t3 + t4 + t5) / 4.0
+        ta = (t1 + t6) / 2.0
+        delta_t = ts - ta
+
+        if delta_t <= 0:
+            trial_warnings.append("Surface temperature is not above air temperature; DeltaT is non-positive.")
+
+        tf = ((ts + ta) / 2.0) + 273.15
+        props = resolve_air_properties(tf)
+        rho_use = props["rho"]
+        cp_use = props["cp"]
+        k_use = props["k_air"]
+        mu_use = props["mu"]
+        nu_use = props["nu"]
+        pr_use = props["pr"]
+
+        if props.get("used_auto") and (tf < AIR_PROPS_TABLE[0]["T"] or tf > AIR_PROPS_TABLE[-1]["T"]):
+            trial_warnings.append("Film temperature is outside auto-property table range; values were clamped.")
+
+        if manual_mode and props.get("missing_fields"):
+            trial_warnings.append("Manual air properties are incomplete; auto values were used for missing fields.")
+            if "rho" in props["missing_fields"]:
+                trial_warnings.append("Manual rho_air missing; auto rho used for H_air.")
+            if "mu/nu" in props["missing_fields"]:
+                trial_warnings.append("Manual viscosity missing; auto mu/nu used for Reynolds number.")
+
+        q = v * i
+        h_air = (rho_water / rho_use) * hw_m if rho_use else 0.0
+        q_flow = cd * a_orifice * np.sqrt(2.0 * g * h_air) if a_orifice and h_air > 0 else 0.0
+        v_air = q_flow / a_flow if a_flow else 0.0
+
+        re = (v_air * d_i) / nu_use if nu_use else 0.0
+        if re <= 0:
+            trial_warnings.append("Reynolds number is zero; check flow rate and viscosity inputs.")
+
+        corr_c = None
+        corr_n = None
+        corr_range = None
+        nu_corr = None
+        if re > 0:
+            if 40 < re < 4000:
+                corr_c = 0.16
+                corr_n = 0.466
+                corr_range = "40-4000"
+            elif 4000 < re < 40000:
+                corr_c = 0.174
+                corr_n = 0.618
+                corr_range = "4000-40000"
+            else:
+                trial_warnings.append("Reynolds number is outside correlation range; Nu may be unreliable.")
+                if re <= 4000:
+                    corr_c = 0.16
+                    corr_n = 0.466
+                    corr_range = "40-4000 (out of range)"
+                else:
+                    corr_c = 0.174
+                    corr_n = 0.618
+                    corr_range = "4000-40000 (out of range)"
+            nu_corr = corr_c * (re ** corr_n) if corr_c and corr_n else None
+
+        h_exp = (nu_corr * k_use) / d_i if nu_corr and k_use and d_i else None
+        h_theoretical = q / (area_s * delta_t) if area_s and delta_t > 0 else None
+
+        result = {
+            "trial": int(trial.get("trial", 1)),
+            "v": v,
+            "i": i,
+            "d_o": d_o,
+            "d_i": d_i,
+            "length": length,
+            "d_orifice": d_orifice,
+            "cd": cd,
+            "rho_water": rho_water,
+            "g": g,
+            "h_w": hw_val,
+            "h_w_unit": raw_hw_unit,
+            "h_w_m": hw_m,
+            "temps": temps,
+            "ts": ts,
+            "ta": ta,
+            "delta_t": delta_t,
+            "tf": tf,
+            "rho": rho_use,
+            "cp": cp_use,
+            "k_air": k_use,
+            "mu": mu_use,
+            "nu_kin": nu_use,
+            "pr": pr_use,
+            "h_air": h_air,
+            "q": q,
+            "q_flow": q_flow,
+            "v_air": v_air,
+            "re": re,
+            "nu_nusselt": nu_corr,
+            "h_exp": h_exp,
+            "h_theoretical": h_theoretical,
+            "area_s": area_s,
+            "a_orifice": a_orifice,
+            "a_flow": a_flow,
+            "corr_c": corr_c,
+            "corr_n": corr_n,
+            "corr_range": corr_range,
+            "props_source": props_source,
+            "props_used_auto": props.get("used_auto", False),
+            "warnings": trial_warnings,
+        }
+
+        return result, trial_warnings
+
+    observations = parse_observations(inputs)
+    if not observations:
+        return {"error": "No observation trials provided."}
+
+    trials = []
+    all_warnings = list(warnings)
+    for trial in observations:
+        result, trial_warnings = compute_trial(trial)
+        if trial_warnings:
+            for w in trial_warnings:
+                all_warnings.append(f"Trial {result['trial']}: {w}")
+        trials.append(result)
+
+    raw_inputs = {
+        "observations": [
+            {
+                "trial": t.get("trial"),
+                "v": t.get("v"),
+                "i": t.get("i"),
+                "h_w": t.get("h_w"),
+                "h_w_unit": t.get("h_w_unit"),
+                "t1": t.get("temps", [None] * 6)[0],
+                "t2": t.get("temps", [None] * 6)[1],
+                "t3": t.get("temps", [None] * 6)[2],
+                "t4": t.get("temps", [None] * 6)[3],
+                "t5": t.get("temps", [None] * 6)[4],
+                "t6": t.get("temps", [None] * 6)[5],
+            }
+            for t in trials
+        ],
+        "air_props_mode": props_source,
+        "rho_air": rho_manual if rho_manual is not None else "",
+        "cp_air": cp_manual if cp_manual is not None else "",
+        "k_air": k_manual if k_manual is not None else "",
+        "mu_air": mu_manual if mu_manual is not None else "",
+        "nu_air": nu_manual if nu_manual is not None else "",
+        "pr_air": pr_manual if pr_manual is not None else "",
+    }
+
+    results = {
+        "trials": trials,
+        "area_s": area_s,
+        "a_orifice": a_orifice,
+        "a_flow": a_flow,
+        "props_source": props_source,
+    }
+
+    explanation_blocks, final_explanation = build_forced_convection_explanations({
+        "results": results
+    })
+
+    return {
+        "raw_inputs": raw_inputs,
+        "normalized": results,
+        "results": results,
+        "trace": results,
+        "warnings": all_warnings,
+        "constants": consts,
+        "explanation_blocks": explanation_blocks,
+        "final_explanation": final_explanation,
+    }
+
+
+def build_forced_convection_steps(calc_data):
+    def build_steps_for_trial(res):
+        return [
+            f"1. Energy input: $$Q = V \\times I = {fmt_num(res['v'])} \\times {fmt_num(res['i'])} = {fmt_num(res['q'])}\\ \\text{{W}}$$",
+            f"2. Surface area: $$A_s = \\pi d_o L = \\pi \\times {fmt_num(res['d_o'])} \\times {fmt_num(res['length'])} = {fmt_num(res['area_s'])}\\ \\text{{m}}^2$$",
+            f"3. Average wall temperature: $$T_s = \\frac{{T_2+T_3+T_4+T_5}}{{4}} = {fmt_num(res['ts'])}^\\circ\\text{{C}}$$",
+            f"4. Average air temperature: $$T_a = \\frac{{T_1+T_6}}{{2}} = {fmt_num(res['ta'])}^\\circ\\text{{C}}$$",
+            f"5. Temperature difference: $$\\Delta T = T_s - T_a = {fmt_num(res['delta_t'])}\\ \\text{{K}}$$",
+            f"6. Film temperature: $$T_f = \\frac{{T_s+T_a}}{{2}} + 273.15 = {fmt_num(res['tf'])}\\ \\text{{K}}$$",
+            f"7. Orifice area: $$a_o = \\frac{{\\pi ({fmt_num(res['d_orifice'])})^2}}{{4}} = {fmt_num(res['a_orifice'])}\\ \\text{{m}}^2$$",
+            f"8. Air head: $$H_{{air}} = \\frac{{\\rho_{{water}}}}{{\\rho_{{air}}}} h_w = \\frac{{{fmt_num(res['rho_water'])}}}{{{fmt_num(res['rho'])}}} \\times {fmt_num(res['h_w_m'])} = {fmt_num(res['h_air'])}\\ \\text{{m}}$$",
+            f"9. Volume flow rate: $$q = C_d a_o \\sqrt{{2 g H_{{air}}}} = {fmt_num(res['cd'])} \\times {fmt_num(res['a_orifice'])} \\sqrt{{2 \\times {fmt_num(res['g'])} \\times {fmt_num(res['h_air'])}}} = {fmt_num(res['q_flow'])}\\ \\text{{m}}^3/\\text{{s}}$$",
+            f"10. Flow area: $$a = \\frac{{\\pi ({fmt_num(res['d_i'])})^2}}{{4}} = {fmt_num(res['a_flow'])}\\ \\text{{m}}^2$$",
+            f"11. Air velocity: $$v = \\frac{{q}}{{a}} = {fmt_num(res['v_air'])}\\ \\text{{m/s}}$$",
+            f"12. Reynolds number: $$Re = \\frac{{v d_i}}{{\\nu}} = {fmt_num(res['re'])}$$",
+            f"13. Nusselt correlation: $$Nu = C Re^n = {fmt_num(res['nu_nusselt'])}$$ "
+            f"$\\text{{(}}C={fmt_num(res['corr_c'])},\\ n={fmt_num(res['corr_n'])},\\ \\text{{range}}\\ {res['corr_range']}\\text{{)}}$",
+            f"14. h from Nu: $$h_{{exp}} = \\frac{{Nu\\,k}}{{d_i}} = {fmt_num(res['h_exp'])}\\ \\text{{W/m}}^2\\text{{K}}$$",
+            f"15. h from energy balance: $$h_{{theoretical}} = \\frac{{Q}}{{A_s \\Delta T}} = {fmt_num(res['h_theoretical'])}\\ \\text{{W/m}}^2\\text{{K}}$$",
+        ]
+
+    results = calc_data.get("results", {})
+    trials = results.get("trials", [])
+    return [{"trial": res.get("trial", idx + 1), "steps": build_steps_for_trial(res)} for idx, res in enumerate(trials)]
+
+
+def build_forced_convection_explanations(calc_data):
+    results = calc_data.get("results", {})
+    trials = results.get("trials", [])
+    explanation_blocks = []
+
+    def fmt_or_dash(val):
+        return fmt_num(val) if val is not None else "-"
+
+    def deviation_info(h_exp, h_theoretical):
+        if h_exp is None or h_theoretical in (None, 0):
+            return None, "Deviation not available (theoretical value missing or zero)."
+        dev = abs(h_exp - h_theoretical) / h_theoretical * 100.0
+        if dev <= 20:
+            label = "good agreement"
+        elif dev <= 50:
+            label = "moderate mismatch (common in teaching labs)"
+        else:
+            label = "large mismatch; likely heat losses or property/flow errors"
+        return dev, label
+
+    for trial in trials:
+        trial_id = trial.get("trial", 1)
+        ts = trial.get("ts")
+        ta = trial.get("ta")
+        tf = trial.get("tf")
+        re = trial.get("re")
+        nu = trial.get("nu_nusselt")
+        h_exp = trial.get("h_exp")
+        h_theoretical = trial.get("h_theoretical")
+        corr_range = trial.get("corr_range") or "-"
+        warnings = trial.get("warnings", [])
+
+        if ts is None or ta is None:
+            explanation_blocks.append(
+                f"<b>Trial {trial_id}</b><br>"
+                "Missing temperatures prevent the calculation of heat transfer coefficients.<br>"
+            )
+            continue
+
+        dev, dev_label = deviation_info(h_exp, h_theoretical)
+        block = [
+            f"<b>Trial {trial_id}</b><br>",
+            f"$T_s = {fmt_or_dash(ts)}^\\circ\\text{{C}},\\ T_a = {fmt_or_dash(ta)}^\\circ\\text{{C}}$. "
+            "Film temperature $T_f$ is used to pick air properties because it represents the average fluid temperature near the wall.<br>",
+            f"$T_f = {fmt_or_dash(tf)}\\ \\text{{K}}$ and properties were taken using <b>{trial.get('props_source', 'auto')}</b> mode.<br>",
+            f"$Re = {fmt_or_dash(re)}$. Reynolds number indicates flow regime; the correlation range used is {corr_range}.<br>",
+            f"$Nu = {fmt_or_dash(nu)}$ which measures convective strength relative to conduction.<br>",
+            f"$h_{{exp}} = {fmt_or_dash(h_exp)}\\ \\text{{W/m}}^2\\text{{K}}$ (from Nu) and "
+            f"$h_{{theoretical}} = {fmt_or_dash(h_theoretical)}\\ \\text{{W/m}}^2\\text{{K}}$ (from energy balance).<br>",
+        ]
+
+        if dev is None:
+            block.append(f"{dev_label}<br>")
+        else:
+            block.append(f"Deviation = {fmt_num(dev)}%. Interpretation: {dev_label}.<br>")
+
+        if warnings:
+            block.append("<ul>")
+            for w in warnings:
+                block.append(f"<li>{w}</li>")
+            block.append("</ul>")
+
+        explanation_blocks.append("".join(block))
+
+    valid_trials = [t for t in trials if t.get("h_exp") is not None and t.get("h_theoretical") not in (None, 0)]
+    mean_h_exp = sum(t["h_exp"] for t in valid_trials) / len(valid_trials) if valid_trials else None
+    mean_h_theoretical = sum(t["h_theoretical"] for t in valid_trials) / len(valid_trials) if valid_trials else None
+    mean_dev = None
+    if valid_trials:
+        devs = [abs(t["h_exp"] - t["h_theoretical"]) / t["h_theoretical"] * 100.0 for t in valid_trials]
+        mean_dev = sum(devs) / len(devs)
+
+    final_lines = [
+        "<b>Overall interpretation</b><br>",
+        "Forced convection depends strongly on flow rate and air properties; $Re$ and $Nu$ link theory to the heat transfer coefficient $h$.<br>",
+        "Two $h$ values are reported: correlation-based ($h_{exp}$) and energy-balance-based ($h_{theoretical}$). Differences are expected due to losses and measurement uncertainty.<br>",
+    ]
+
+    if mean_h_exp is not None and mean_h_theoretical is not None:
+        final_lines.append(
+            f"Mean $h_{{exp}} = {fmt_num(mean_h_exp)}\\ \\text{{W/m}}^2\\text{{K}}$, "
+            f"mean $h_{{theoretical}} = {fmt_num(mean_h_theoretical)}\\ \\text{{W/m}}^2\\text{{K}}$, "
+            f"mean deviation = {fmt_num(mean_dev)}%.<br>"
+        )
+
+    if trials:
+        final_lines.append("<br><b>Lab record conclusion (template):</b><br>")
+        for trial in trials:
+            h_exp = trial.get("h_exp")
+            h_theoretical = trial.get("h_theoretical")
+            if h_exp is not None and h_theoretical not in (None, 0):
+                dev_pct = abs(h_exp - h_theoretical) / h_theoretical * 100.0
+                dev_text = fmt_num(dev_pct)
+            else:
+                dev_text = "N/A"
+            final_lines.append(
+                f"The experimental heat transfer coefficient was $h_{{exp}} = {fmt_or_dash(h_exp)}\\ \\text{{W/m}}^2\\text{{K}}$ and the energy-balance value was "
+                f"$h_{{theoretical}} = {fmt_or_dash(h_theoretical)}\\ \\text{{W/m}}^2\\text{{K}}$ for Trial {trial.get('trial', 1)}. "
+                f"The deviation was {dev_text}%, mainly due to heat losses or property mismatch.<br>"
+            )
+
+    return explanation_blocks, "".join(final_lines)
+
+
 def calculate_experiment(slug, inputs):
     if slug == "therm-conductivity-metal-rod":
         return calculate_therm_conductivity(slug, inputs)
     if slug == "natural-convection-vertical-tube":
         return calculate_natural_convection(slug, inputs)
+    if slug == "forced-convection-horizontal-tube":
+        return calculate_forced_convection(slug, inputs)
     return {"error": "Unknown slug"}

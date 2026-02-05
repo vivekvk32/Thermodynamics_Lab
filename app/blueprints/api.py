@@ -3,6 +3,7 @@ from app.utils import (
     calculate_experiment,
     build_therm_conductivity_steps,
     build_natural_convection_steps,
+    build_forced_convection_steps,
 )
 from app.models import Experiment, StudentRun
 from app.extensions import db
@@ -125,6 +126,92 @@ def calculate():
                         {
                             "label": f"Trial {item.get('trial', idx + 1)}",
                             "temps": item.get("temps", []),
+                            "h_exp": item.get("h_exp", 0.0),
+                            "h_theoretical": item.get("h_theoretical", 0.0),
+                        }
+                        for idx, item in enumerate(trials)
+                    ],
+                }
+            })
+
+        if slug == "forced-convection-horizontal-tube":
+            res = calc_data["results"]
+            steps_by_trial = build_forced_convection_steps(calc_data)
+            trials = res.get("trials", [])
+            trial_payload = []
+            for item in trials:
+                temps = item.get("temps", [])
+                wall_temps = temps[1:5] if len(temps) >= 5 else []
+                trial_payload.append({
+                    "trial": item.get("trial", 1),
+                    "q": item.get("q", 0.0),
+                    "ts": item.get("ts", 0.0),
+                    "ta": item.get("ta", 0.0),
+                    "delta_t": item.get("delta_t", 0.0),
+                    "tf": item.get("tf", 0.0),
+                    "rho": item.get("rho", 0.0),
+                    "cp": item.get("cp", 0.0),
+                    "k_air": item.get("k_air", 0.0),
+                    "mu": item.get("mu", 0.0),
+                    "nu_kin": item.get("nu_kin", 0.0),
+                    "pr": item.get("pr", 0.0),
+                    "h_air": item.get("h_air", 0.0),
+                    "q_flow": item.get("q_flow", 0.0),
+                    "v_air": item.get("v_air", 0.0),
+                    "re": item.get("re", 0.0),
+                    "nu": item.get("nu_nusselt", 0.0),
+                    "h_exp": item.get("h_exp", 0.0),
+                    "h_theoretical": item.get("h_theoretical", 0.0),
+                    "h_w": item.get("h_w", 0.0),
+                    "h_w_unit": item.get("h_w_unit", "m"),
+                    "wall_temps": wall_temps,
+                    "warnings": item.get("warnings", []),
+                    "props_source": item.get("props_source", "auto"),
+                    "props_used_auto": item.get("props_used_auto", False),
+                })
+
+            trial_summary = [
+                {
+                    "trial": item.get("trial", 1),
+                    "h_exp": item.get("h_exp"),
+                    "h_theoretical": item.get("h_theoretical"),
+                }
+                for item in trials
+            ]
+            valid_exp = [item.get("h_exp") for item in trials if item.get("h_exp")]
+            valid_theory = [item.get("h_theoretical") for item in trials if item.get("h_theoretical")]
+            mean_h_exp = sum(valid_exp) / len(valid_exp) if valid_exp else None
+            mean_h_theoretical = sum(valid_theory) / len(valid_theory) if valid_theory else None
+
+            return jsonify({
+                "success": True,
+                "slug": slug,
+                "steps": [],
+                "steps_by_trial": steps_by_trial if isinstance(steps_by_trial, list) else [],
+                "steps_html": steps_by_trial,
+                "warnings": calc_data.get("warnings", []),
+                "trace": calc_data.get("trace", {}),
+                "normalized": calc_data.get("normalized", {}),
+                "raw_inputs": calc_data.get("raw_inputs", {}),
+                "trace_table": [],
+                "trials": trial_payload,
+                "trial_results": trial_payload,
+                "final_results": {
+                    "trial_summary": trial_summary,
+                    "optional_overall": {
+                        "mean_h_exp": mean_h_exp,
+                        "mean_h_theoretical": mean_h_theoretical,
+                    }
+                },
+                "explanation_blocks": calc_data.get("explanation_blocks", []),
+                "final_explanation": calc_data.get("final_explanation", ""),
+                "graphs": {
+                    "type": "forced_convection",
+                    "wall_labels": ["T2", "T3", "T4", "T5"],
+                    "trials": [
+                        {
+                            "label": f"Trial {item.get('trial', idx + 1)}",
+                            "wall_temps": item.get("temps", [])[1:5],
                             "h_exp": item.get("h_exp", 0.0),
                             "h_theoretical": item.get("h_theoretical", 0.0),
                         }

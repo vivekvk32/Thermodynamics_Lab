@@ -176,6 +176,73 @@ def seed():
             db.session.add(exp2)
             print("Experiment 2 Seeded Successfully.")
 
+        # Experiment 3 Content (Forced Convection - Horizontal Tube)
+        content3 = {
+            "aim": "To determine the heat transfer coefficient for forced convection of air through a horizontal tube.",
+            "apparatus": "GI horizontal tube with electric heater, orifice meter, manometer, voltmeter, ammeter, thermocouples (T1-T6), selector switch.",
+            "description": """
+            <p>Air is forced through a horizontal GI tube fitted with a heater. The flow rate is measured using an orifice meter and manometer.</p>
+            <p>Wall temperatures and air inlet/outlet temperatures are recorded to compute the heat transfer coefficient.</p>
+            """,
+            "theory": """
+            <h4>Flow Rate Measurement</h4>
+            <p>Manometer head (water) is converted to equivalent air head:</p>
+            $$ H_{air} = \\frac{\\rho_{water}}{\\rho_{air}} h_w $$
+            <p>Volume flow rate through orifice:</p>
+            $$ q = C_d a \\sqrt{2 g H_{air}} $$
+
+            <h4>Heat Transfer Coefficient</h4>
+            <p>Energy input:</p>
+            $$ Q = V I $$
+            <p>Mean temperatures:</p>
+            $$ T_s = \\frac{T_2 + T_3 + T_4 + T_5}{4} $$
+            $$ T_a = \\frac{T_1 + T_6}{2} $$
+            <p>Film temperature:</p>
+            $$ T_f = \\frac{T_s + T_a}{2} + 273.15 $$
+            <p>Nusselt correlation:</p>
+            <ul>
+              <li>40 &lt; Re &lt; 4000: $$Nu = 0.16 Re^{0.466}$$</li>
+              <li>4000 &lt; Re &lt; 40000: $$Nu = 0.174 Re^{0.618}$$</li>
+            </ul>
+            <p>Heat transfer coefficients:</p>
+            $$ h_{exp} = \\frac{Nu k}{d_i} $$
+            $$ h_{theoretical} = \\frac{Q}{A_s \\Delta T} $$
+            """,
+            "procedure": [
+                "1. Switch on the blower and allow air to flow through the tube.",
+                "2. Adjust heater input using the dimmerstat and wait for steady state.",
+                "3. Record voltage and current.",
+                "4. Note manometer reading (h_w) across the orifice.",
+                "5. Record temperatures T1 to T6 and repeat for different heater settings."
+            ],
+            "inputs": [],
+            "constants": {
+                "do": {"value": 0.032, "unit": "m", "desc": "Outer Diameter (do)"},
+                "di": {"value": 0.027, "unit": "m", "desc": "Inner Diameter (di)"},
+                "L": {"value": 0.61, "unit": "m", "desc": "Test Length (L)"},
+                "d_orifice": {"value": 0.016, "unit": "m", "desc": "Orifice Diameter"},
+                "Cd": {"value": 0.62, "unit": "-", "desc": "Discharge Coefficient"},
+                "rho_water": {"value": 1000, "unit": "kg/m^3", "desc": "Density of Water"},
+                "g": {"value": 9.81, "unit": "m/s^2", "desc": "Acceleration due to gravity"}
+            },
+            "viva": [
+                {"question": "What is Reynolds number?", "answer": "A dimensionless number indicating the flow regime in a pipe."},
+                {"question": "Why do we use film temperature?", "answer": "To evaluate fluid properties at the average temperature between wall and bulk air."},
+                {"question": "What does Nusselt number represent?", "answer": "The ratio of convective to conductive heat transfer across a boundary."},
+                {"question": "Why are two h values reported?", "answer": "One comes from correlation (Nu) and the other from energy balance, highlighting real losses."}
+            ]
+        }
+
+        exp3 = Experiment.query.filter_by(slug='forced-convection-horizontal-tube').first()
+        if not exp3:
+            exp3 = Experiment(
+                slug='forced-convection-horizontal-tube',
+                title='Heat Transfer Through Forced Convection (Horizontal Tube)',
+                content=content3
+            )
+            db.session.add(exp3)
+            print("Experiment 3 Seeded Successfully.")
+
         db.session.commit()
 
 if __name__ == '__main__':

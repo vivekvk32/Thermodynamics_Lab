@@ -6,6 +6,7 @@ from app.utils import (
     calculate_experiment,
     build_therm_conductivity_steps,
     build_natural_convection_steps,
+    build_forced_convection_steps,
 )
 
 bp = Blueprint('main', __name__)
@@ -39,6 +40,8 @@ def generate_report(slug):
         steps = build_therm_conductivity_steps(calc_data)
     elif slug == "natural-convection-vertical-tube":
         steps_by_trial = build_natural_convection_steps(calc_data)
+    elif slug == "forced-convection-horizontal-tube":
+        steps_by_trial = build_forced_convection_steps(calc_data)
     
     # Context for template
     context = {

@@ -297,6 +297,106 @@
             <tr><td>A_s</td><td>{{ trial.area_s }}</td><td>m^2</td></tr>
             {% endfor %}
         </table>
+        {% elif experiment.slug == 'forced-convection-horizontal-tube' %}
+        <p><strong>Observations:</strong></p>
+        <table class="data">
+            <tr>
+                <th>Trial</th>
+                <th>V (V)</th>
+                <th>I (A)</th>
+                <th>h_w</th>
+                <th>h_w unit</th>
+                <th>T1 (Air Inlet)</th>
+                <th>T2 (Wall)</th>
+                <th>T3 (Wall)</th>
+                <th>T4 (Wall)</th>
+                <th>T5 (Wall)</th>
+                <th>T6 (Air Outlet)</th>
+            </tr>
+            {% for obs in raw_inputs.observations %}
+            <tr>
+                <td>{{ obs.trial }}</td>
+                <td>{{ obs.v }}</td>
+                <td>{{ obs.i }}</td>
+                <td>{{ obs.h_w }}</td>
+                <td>{{ obs.h_w_unit }}</td>
+                <td>{{ obs.t1 }}</td>
+                <td>{{ obs.t2 }}</td>
+                <td>{{ obs.t3 }}</td>
+                <td>{{ obs.t4 }}</td>
+                <td>{{ obs.t5 }}</td>
+                <td>{{ obs.t6 }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+
+        <p style="margin-top:20px;"><strong>Constants:</strong></p>
+        <table class="data">
+            <tr><th>Parameter</th><th>Value</th><th>Unit</th></tr>
+            {% for key, item in experiment.content.constants.items() %}
+            <tr>
+                <td>{{ item.desc }}</td>
+                <td>{{ item.value }}</td>
+                <td>{{ item.unit }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+
+        <p style="margin-top:20px;"><strong>Air Properties:</strong></p>
+        <table class="data">
+            <tr>
+                <th>Trial</th>
+                <th>Source</th>
+                <th>rho (kg/m^3)</th>
+                <th>Cp (J/kgK)</th>
+                <th>k (W/mK)</th>
+                <th>mu (Pa.s)</th>
+                <th>nu (m^2/s)</th>
+                <th>Pr</th>
+            </tr>
+            {% for trial in results.trials %}
+            <tr>
+                <td>{{ trial.trial }}</td>
+                <td>
+                    {% if trial.props_source == 'manual' and trial.props_used_auto %}
+                        Manual (Auto fallback)
+                    {% elif trial.props_source == 'manual' %}
+                        Manual (Handbook)
+                    {% else %}
+                        Auto (from Tf)
+                    {% endif %}
+                </td>
+                <td>{{ trial.rho }}</td>
+                <td>{{ trial.cp }}</td>
+                <td>{{ trial.k_air }}</td>
+                <td>{{ trial.mu }}</td>
+                <td>{{ trial.nu_kin }}</td>
+                <td>{{ trial.pr }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+
+        <p style="margin-top:20px;"><strong>Computed Values:</strong></p>
+        <table class="data">
+            <tr><th>Parameter</th><th>Value</th><th>Unit</th></tr>
+            {% for trial in results.trials %}
+            <tr>
+                <td colspan="3" style="background:#eee;"><strong>Trial {{ trial.trial }}</strong></td>
+            </tr>
+            <tr><td>Q</td><td>{{ trial.q }}</td><td>W</td></tr>
+            <tr><td>Ts</td><td>{{ trial.ts }}</td><td>C</td></tr>
+            <tr><td>Ta</td><td>{{ trial.ta }}</td><td>C</td></tr>
+            <tr><td>DeltaT</td><td>{{ trial.delta_t }}</td><td>K</td></tr>
+            <tr><td>Tf</td><td>{{ trial.tf }}</td><td>K</td></tr>
+            <tr><td>H_air</td><td>{{ trial.h_air }}</td><td>m</td></tr>
+            <tr><td>q (flow)</td><td>{{ trial.q_flow }}</td><td>m^3/s</td></tr>
+            <tr><td>v_air</td><td>{{ trial.v_air }}</td><td>m/s</td></tr>
+            <tr><td>Re</td><td>{{ trial.re }}</td><td>-</td></tr>
+            <tr><td>Nu</td><td>{{ trial.nu_nusselt }}</td><td>-</td></tr>
+            <tr><td>h_exp</td><td>{{ trial.h_exp }}</td><td>W/m^2K</td></tr>
+            <tr><td>h_theoretical</td><td>{{ trial.h_theoretical }}</td><td>W/m^2K</td></tr>
+            {% endfor %}
+        </table>
         {% else %}
         <p><strong>Raw Inputs:</strong></p>
         <table class="data">
@@ -514,7 +614,7 @@
                 <th>Value</th>
                 <th>Unit</th>
             </tr>
-            {% if experiment.slug == 'natural-convection-vertical-tube' %}
+            {% if experiment.slug == 'natural-convection-vertical-tube' or experiment.slug == 'forced-convection-horizontal-tube' %}
             {% for trial in results.trials %}
             <tr>
                 <td>Trial {{ trial.trial }} h_exp</td>
@@ -555,7 +655,7 @@
             </tr>
             {% endif %}
         </table>
-        {% if experiment.slug == 'natural-convection-vertical-tube' %}
+        {% if experiment.slug == 'natural-convection-vertical-tube' or experiment.slug == 'forced-convection-horizontal-tube' %}
         <p style="margin-top:10px;"><strong>Result:</strong></p>
         {% for trial in results.trials %}
         <p>
@@ -567,7 +667,7 @@
         {% endif %}
 
         <p style="margin-top:20px;"><strong>Detailed Calculations:</strong></p>
-        {% if experiment.slug == 'natural-convection-vertical-tube' and steps_by_trial %}
+        {% if (experiment.slug == 'natural-convection-vertical-tube' or experiment.slug == 'forced-convection-horizontal-tube') and steps_by_trial %}
             {% for trial in steps_by_trial %}
             <h5>Trial {{ trial.trial }}</h5>
             <ol class="calc-list">
@@ -585,7 +685,7 @@
         {% endif %}
     </div>
 
-    {% if experiment.slug == 'natural-convection-vertical-tube' %}
+    {% if experiment.slug == 'natural-convection-vertical-tube' or experiment.slug == 'forced-convection-horizontal-tube' %}
     <div class="content-section">
         <h4>Student Explanation</h4>
         {% for block in explanation_blocks %}
